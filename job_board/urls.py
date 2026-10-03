@@ -19,4 +19,27 @@ from django.urls import path
 
 urlpatterns = [
     path('admin/', admin.site.urls),
+     # Djoser authentication
+    path(
+        "api/auth/",
+        include("djoser.urls")
+    ),
+
+    # Djoser JWT
+    path(
+        "api/auth/",
+        include("djoser.urls.jwt")
+    ),
+
+    # Accounts
+    path(
+        "api/accounts/",
+        include("accounts.urls")
+    ),
+
+    # Jobs
+    path(
+        "api/",
+        include("jobs.urls"),
+    ),
 ]

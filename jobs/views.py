@@ -1,3 +1,169 @@
-from django.shortcuts import render
+from django.shortcuts import get_object_or_404
 
-# Create your views here.
+from rest_framework import status, viewsets
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
+
+from accounts.models import (
+    CompanyProfile,
+    JobSeekerProfile,
+)
+
+from .models import Job, JobApplication
+from .permissions import IsCompany, IsJobSeeker
+from .serializers import (
+    JobApplicationSerializer,
+    JobSerializer,
+)
+
+
+class JobViewSet(viewsets.ModelViewSet):
+    """
+    API for creating and managing jobs.
+    """
+
+    serializer_class = JobSerializer
+
+    def get_permissions(self):
+        if self.action in ["create", "update", "partial_update", "destroy"]:
+            return [IsCompany()]
+
+        return [IsAuthenticated()]
+
+    def get_queryset(self):
+        user = self.request.user
+
+        # Not authenticated
+        if not user.is_authenticated:
+            return Job.objects.none()
+
+        # Company sees its own jobs
+        if user.user_type == user.UserType.COMPANY:
+            return Job.objects.filter(
+                company__user=user
+            ).select_related(
+                "company"
+            )
+
+        # Job seekers only see published jobs
+        if user.user_type == user.UserType.JOB_SEEKER:
+            return Job.objects.filter(
+                status=Job.Status.PUBLISHED
+            ).select_related(
+                "company"
+            )
+
+        return Job.objects.none()
+
+    def perform_create(self, serializer):
+        company = get_object_or_404(
+            CompanyProfile,
+            user=self.request.user,
+        )
+
+        if company.approval_status != CompanyProfile.ApprovalStatus.APPROVED:
+            from rest_framework.exceptions import PermissionDenied
+
+            raise PermissionDenied(
+                "Your company account has not been approved yet."
+            )
+
+        serializer.save(
+            company=company,
+            status=Job.Status.PENDING,
+        )
+
+    def perform_update(self, serializer):
+        # Every update sends the job back for review.
+        serializer.save(
+            status=Job.Status.PENDING,
+            rejection_reason="",
+        )
+
+class JobApplicationViewSet(
+    viewsets.GenericViewSet,
+    viewsets.mixins.CreateModelMixin,
+    viewsets.mixins.ListModelMixin,
+    viewsets.mixins.RetrieveModelMixin,
+):
+    """
+    Create and view job applications.
+
+    Applications cannot be edited by companies or job seekers.
+    """
+
+    serializer_class = JobApplicationSerializer
+
+    def get_permissions(self):
+        if self.action == "create":
+            return [IsJobSeeker()]
+
+        return [IsAuthenticated()]
+
+    def get_queryset(self):
+        user = self.request.user
+
+        if not user.is_authenticated:
+            return JobApplication.objects.none()
+
+        if user.user_type == user.UserType.COMPANY:
+            return JobApplication.objects.filter(
+                job__company__user=user
+            ).select_related(
+                "job",
+                "job__company",
+                "job_seeker",
+            )
+
+        if user.user_type == user.UserType.JOB_SEEKER:
+            return JobApplication.objects.filter(
+                job_seeker__user=user
+            ).select_related(
+                "job",
+                "job__company",
+                "job_seeker",
+            )
+
+        return JobApplication.objects.none()
+
+    def perform_create(self, serializer):
+        job_seeker = get_object_or_404(
+            JobSeekerProfile,
+            user=self.request.user,
+        )
+
+        if (
+            job_seeker.approval_status
+            != JobSeekerProfile.ApprovalStatus.APPROVED
+        ):
+            from rest_framework.exceptions import PermissionDenied
+
+            raise PermissionDenied(
+                "Your job seeker profile has not been approved yet."
+            )
+
+        job_id = self.request.data.get("job")
+
+        job = get_object_or_404(
+            Job,
+            id=job_id,
+            status=Job.Status.PUBLISHED,
+        )
+
+        if JobApplication.objects.filter(
+            job=job,
+            job_seeker=job_seeker,
+        ).exists():
+            from rest_framework.exceptions import ValidationError
+
+            raise ValidationError({
+                "job": "You have already applied for this job."
+            })
+
+        serializer.save(
+            job=job,
+            job_seeker=job_seeker,
+            status=JobApplication.Status.SUBMITTED,
+        )
+
+    
