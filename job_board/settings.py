@@ -27,12 +27,15 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 SECRET_KEY = 'django-insecure-e_u*efx*#_$h6b---_^awg+7^v9wd26m@+hun+&$wf&@zyh+mn'
 
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
+DEBUG = False
 
-ALLOWED_HOSTS = ['*']
+ALLOWED_HOSTS = [
+    "prevetapi.etiopika.com",
+    "https://prevet.etiopika.com",
+]
 CORS_ALLOWED_ORIGINS = [
-    "http://localhost:5173",
-    "http://127.0.0.1:5173",
+    "https://prevet.etiopika.com",
+    "prevetapi.etiopika.com",
 ]
 
 
