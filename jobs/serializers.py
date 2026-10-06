@@ -9,12 +9,18 @@ class JobSerializer(serializers.ModelSerializer):
         read_only=True,
     )
 
+    company_id = serializers.IntegerField(
+        source="company.id",
+        read_only=True,
+    )
+
     class Meta:
         model = Job
 
         fields = (
             "id",
             "company",
+            "company_id",
             "company_name",
             "title",
             "description",
@@ -35,6 +41,7 @@ class JobSerializer(serializers.ModelSerializer):
         read_only_fields = (
             "id",
             "company",
+            "company_id",
             "company_name",
             "status",
             "rejection_reason",
@@ -63,6 +70,7 @@ class JobSerializer(serializers.ModelSerializer):
             })
 
         return attrs
+
 
 class JobApplicationSerializer(serializers.ModelSerializer):
     job_title = serializers.CharField(
@@ -107,4 +115,3 @@ class JobApplicationSerializer(serializers.ModelSerializer):
             f"{obj.job_seeker.first_name} "
             f"{obj.job_seeker.last_name}"
         ).strip()
-

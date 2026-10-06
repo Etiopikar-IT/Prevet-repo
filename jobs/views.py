@@ -1,6 +1,7 @@
 from django.shortcuts import get_object_or_404
 
-from rest_framework import status, viewsets
+from rest_framework import viewsets
+from rest_framework.filters import OrderingFilter, SearchFilter
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
@@ -9,6 +10,7 @@ from accounts.models import (
     JobSeekerProfile,
 )
 
+from .filters import JobFilter
 from .models import Job, JobApplication
 from .permissions import IsCompany, IsJobSeeker
 from .serializers import (
@@ -23,37 +25,40 @@ class JobViewSet(viewsets.ModelViewSet):
     """
 
     serializer_class = JobSerializer
+    filterset_class = JobFilter
+    filter_backends = [SearchFilter, OrderingFilter]
+    search_fields = ["title", "description", "company__company_name"]
+    ordering_fields = [
+        "created_at",
+        "salary_min",
+        "salary_max",
+        "application_deadline",
+    ]
+    ordering = ["-created_at"]
 
     def get_permissions(self):
         if self.action in ["create", "update", "partial_update", "destroy"]:
             return [IsCompany()]
-
         return [IsAuthenticated()]
 
     def get_queryset(self):
         user = self.request.user
 
-        # Not authenticated
         if not user.is_authenticated:
             return Job.objects.none()
 
-        # Company sees its own jobs
         if user.user_type == user.UserType.COMPANY:
-            return Job.objects.filter(
-                company__user=user
-            ).select_related(
-                "company"
-            )
+            queryset = Job.objects.filter(company__user=user)
+        elif user.user_type == user.UserType.JOB_SEEKER:
+            queryset = Job.objects.filter(status=Job.Status.PUBLISHED)
+        else:
+            return Job.objects.none()
 
-        # Job seekers only see published jobs
-        if user.user_type == user.UserType.JOB_SEEKER:
-            return Job.objects.filter(
-                status=Job.Status.PUBLISHED
-            ).select_related(
-                "company"
-            )
+        queryset = queryset.select_related("company")
 
-        return Job.objects.none()
+        # Apply filters on top of the role-scoped queryset so a
+        # job seeker can't widen their view via query params.
+        return JobFilter(self.request.query_params, queryset=queryset).qs
 
     def perform_create(self, serializer):
         company = get_object_or_404(
@@ -74,11 +79,11 @@ class JobViewSet(viewsets.ModelViewSet):
         )
 
     def perform_update(self, serializer):
-        # Every update sends the job back for review.
         serializer.save(
             status=Job.Status.PENDING,
             rejection_reason="",
         )
+
 
 class JobApplicationViewSet(
     viewsets.GenericViewSet,
@@ -165,5 +170,3 @@ class JobApplicationViewSet(
             job_seeker=job_seeker,
             status=JobApplication.Status.SUBMITTED,
         )
-
-    

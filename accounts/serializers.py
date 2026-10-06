@@ -1,26 +1,33 @@
 from django.contrib.auth import get_user_model
-from django.contrib.auth.password_validation import validate_password
-
 from rest_framework import serializers
-
-from djoser.serializers import UserCreateSerializer as DjoserUserCreateSerializer
-
-from .models import (
-    CompanyProfile,
-    JobSeekerProfile,
+from djoser.serializers import (
+    UserCreatePasswordRetypeSerializer,
+    UserCreateSerializer as DjoserUserCreateSerializer,
 )
+
+from .models import CompanyProfile, JobSeekerProfile, Notification
 
 
 User = get_user_model()
 
 
 class UserCreateSerializer(DjoserUserCreateSerializer):
-    """
-    Registration serializer.
+    user_type = serializers.ChoiceField(
+        choices=User.UserType.choices,
+        required=True,
+    )
 
-    Creates only the User account.
-    The company/job seeker profile is created separately.
-    """
+    password = serializers.CharField(
+        write_only=True,
+        required=True,
+        style={"input_type": "password"},
+    )
+
+    re_password = serializers.CharField(
+        write_only=True,
+        required=True,
+        style={"input_type": "password"},
+    )
 
     class Meta(DjoserUserCreateSerializer.Meta):
         model = User
@@ -31,43 +38,30 @@ class UserCreateSerializer(DjoserUserCreateSerializer):
             "password",
             "re_password",
         )
-        extra_kwargs = {
-            "password": {
-                "write_only": True,
-            },
-            "re_password": {
-                "write_only": True,
-            },
-        }
-
-    def validate_user_type(self, value):
-        valid_types = {
-            User.UserType.COMPANY,
-            User.UserType.JOB_SEEKER,
-        }
-
-        if value not in valid_types:
-            raise serializers.ValidationError(
-                "Invalid user type."
-            )
-
-        return value
 
     def validate(self, attrs):
-        password = attrs.get("password")
-        re_password = attrs.get("re_password")
-
-        if password != re_password:
+        if attrs["password"] != attrs["re_password"]:
             raise serializers.ValidationError({
                 "password": "Passwords do not match."
             })
-
-        validate_password(password)
-
         return attrs
+
+    def create(self, validated_data):
+        validated_data.pop("re_password", None)
+
+        user = User.objects.create_user(
+            email=validated_data["email"],
+            password=validated_data["password"],
+            user_type=validated_data["user_type"],
+        )
+
+        return user
 
 
 class UserSerializer(serializers.ModelSerializer):
+    has_profile = serializers.SerializerMethodField()
+    company_id = serializers.SerializerMethodField()
+    avatar_url = serializers.SerializerMethodField()
 
     class Meta:
         model = User
@@ -76,28 +70,58 @@ class UserSerializer(serializers.ModelSerializer):
             "email",
             "user_type",
             "is_active",
+            "has_profile",
+            "company_id",
+            "avatar_url",
             "created_at",
             "updated_at",
         )
+        read_only_fields = fields
 
-        read_only_fields = (
-            "id",
-            "email",
-            "user_type",
-            "is_active",
-            "created_at",
-            "updated_at",
-        )
+    def get_has_profile(self, obj) -> bool:
+        if obj.user_type == User.UserType.COMPANY:
+            return hasattr(obj, "company_profile")
+        if obj.user_type == User.UserType.JOB_SEEKER:
+            return hasattr(obj, "job_seeker_profile")
+        return False
+
+    def get_company_id(self, obj):
+        if obj.user_type != User.UserType.COMPANY:
+            return None
+        company = getattr(obj, "company_profile", None)
+        return company.id if company else None
+
+    def get_avatar_url(self, obj):
+        request = self.context.get("request")
+
+        def absolute(url: str) -> str:
+            return (
+                request.build_absolute_uri(url)
+                if request
+                else url
+            )
+
+        if obj.user_type == User.UserType.JOB_SEEKER:
+            profile = getattr(obj, "job_seeker_profile", None)
+            if profile and profile.profile_photo:
+                return absolute(profile.profile_photo.url)
+
+        if obj.user_type == User.UserType.COMPANY:
+            profile = getattr(obj, "company_profile", None)
+            if profile and profile.logo:
+                return absolute(profile.logo.url)
+
+        return None
+
 
 class CompanyProfileSerializer(serializers.ModelSerializer):
-
     class Meta:
         model = CompanyProfile
-
         fields = (
             "id",
             "company_name",
             "logo",
+            "banner",
             "description",
             "industry",
             "website",
@@ -108,7 +132,6 @@ class CompanyProfileSerializer(serializers.ModelSerializer):
             "created_at",
             "updated_at",
         )
-
         read_only_fields = (
             "id",
             "approval_status",
@@ -117,16 +140,16 @@ class CompanyProfileSerializer(serializers.ModelSerializer):
             "updated_at",
         )
 
-class JobSeekerProfileSerializer(serializers.ModelSerializer):
 
+class JobSeekerProfileSerializer(serializers.ModelSerializer):
     class Meta:
         model = JobSeekerProfile
-
         fields = (
             "id",
             "first_name",
             "last_name",
             "profile_photo",
+            "banner",
             "phone",
             "location",
             "professional_title",
@@ -140,7 +163,6 @@ class JobSeekerProfileSerializer(serializers.ModelSerializer):
             "created_at",
             "updated_at",
         )
-
         read_only_fields = (
             "id",
             "approval_status",
@@ -149,3 +171,22 @@ class JobSeekerProfileSerializer(serializers.ModelSerializer):
             "updated_at",
         )
 
+
+class NotificationSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Notification
+        fields = (
+            "id",
+            "notification_type",
+            "title",
+            "message",
+            "is_read",
+            "created_at",
+        )
+        read_only_fields = (
+            "id",
+            "notification_type",
+            "title",
+            "message",
+            "created_at",
+        )

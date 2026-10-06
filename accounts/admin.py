@@ -2,7 +2,7 @@ from django.contrib import admin
 
 from unfold.admin import ModelAdmin
 
-from .models import User, CompanyProfile, JobSeekerProfile
+from .models import User, CompanyProfile, JobSeekerProfile, Notification
 
 
 @admin.register(User)
@@ -229,6 +229,70 @@ class JobSeekerProfileAdmin(ModelAdmin):
                 "fields": (
                     "created_at",
                     "updated_at",
+                ),
+            },
+        ),
+    )
+
+@admin.register(Notification)
+class NotificationAdmin(ModelAdmin):
+    list_display = (
+        "title",
+        "user",
+        "notification_type",
+        "is_read",
+        "created_at",
+    )
+
+    list_filter = (
+        "notification_type",
+        "is_read",
+    )
+
+    search_fields = (
+        "title",
+        "message",
+        "user__email",
+    )
+
+    list_editable = (
+        "is_read",
+    )
+
+    ordering = (
+        "-created_at",
+    )
+
+    readonly_fields = (
+        "created_at",
+    )
+
+    fieldsets = (
+        (
+            "Recipient",
+            {
+                "fields": (
+                    "user",
+                    "is_read",
+                )
+            },
+        ),
+        (
+            "Notification",
+            {
+                "fields": (
+                    "notification_type",
+                    "title",
+                    "message",
+                )
+            },
+        ),
+        (
+            "System Information",
+            {
+                "classes": ("collapse",),
+                "fields": (
+                    "created_at",
                 ),
             },
         ),

@@ -79,6 +79,13 @@ class CompanyProfile(models.Model):
         null=True
     )
 
+    banner = models.ImageField(
+        upload_to="companies/banners/",
+        blank=True,
+        null=True,
+        help_text="Optional cover image shown on the company's profile and jobs pages.",
+    )
+
     description = models.TextField(
         blank=True
     )
@@ -104,7 +111,7 @@ class CompanyProfile(models.Model):
     approval_status = models.CharField(
         max_length=20,
         choices=ApprovalStatus.choices,
-        default=ApprovalStatus.PENDING
+        default=ApprovalStatus.APPROVED,
     )
 
     rejection_reason = models.TextField(
@@ -149,6 +156,13 @@ class JobSeekerProfile(models.Model):
         null=True
     )
 
+    banner = models.ImageField(
+        upload_to="job_seekers/banners/",
+        blank=True,
+        null=True,
+        help_text="Optional cover image shown on your profile page.",
+    )
+
     phone = models.CharField(
         max_length=30,
         blank=True
@@ -190,7 +204,7 @@ class JobSeekerProfile(models.Model):
     approval_status = models.CharField(
         max_length=20,
         choices=ApprovalStatus.choices,
-        default=ApprovalStatus.PENDING
+        default=ApprovalStatus.APPROVED
     )
 
     rejection_reason = models.TextField(
@@ -207,3 +221,61 @@ class JobSeekerProfile(models.Model):
 
     def __str__(self):
         return f"{self.first_name} {self.last_name}"
+
+
+class Notification(models.Model):
+
+    class NotificationType(models.TextChoices):
+        JOB_STATUS_CHANGED = (
+            "JOB_STATUS_CHANGED",
+            "Job Status Changed",
+        )
+
+        APPLICATION_STATUS_CHANGED = (
+            "APPLICATION_STATUS_CHANGED",
+            "Application Status Changed",
+        )
+
+        PROFILE_APPROVED = (
+            "PROFILE_APPROVED",
+            "Profile Approved",
+        )
+
+        PROFILE_REJECTED = (
+            "PROFILE_REJECTED",
+            "Profile Rejected",
+        )
+
+        GENERAL = "GENERAL", "General"
+
+    user = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        related_name="notifications",
+    )
+
+    notification_type = models.CharField(
+        max_length=50,
+        choices=NotificationType.choices,
+        default=NotificationType.GENERAL,
+    )
+
+    title = models.CharField(
+        max_length=255,
+    )
+
+    message = models.TextField()
+
+    is_read = models.BooleanField(
+        default=False,
+    )
+
+    created_at = models.DateTimeField(
+        auto_now_add=True,
+    )
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.user.email} - {self.title}"
