@@ -1,6 +1,6 @@
 from django.db import models
 from django.utils.text import slugify
-
+import uuid
 
 class News(models.Model):
     class Category(models.TextChoices):
@@ -9,6 +9,12 @@ class News(models.Model):
         TRENDS = "TRENDS", "Trends"
         PRODUCT = "PRODUCT", "Product"
         GENERAL = "GENERAL", "General"
+
+    id = models.UUIDField(
+        primary_key=True,
+        default=uuid.uuid4,
+        editable=False,
+    )
 
     title = models.CharField(max_length=255)
     slug = models.SlugField(max_length=255, unique=True, blank=True)

@@ -1,5 +1,6 @@
 from django.contrib.auth.models import AbstractBaseUser, PermissionsMixin, BaseUserManager
 from django.db import models
+import uuid
 
 
 class UserManager(BaseUserManager):
@@ -37,6 +38,13 @@ class User(AbstractBaseUser, PermissionsMixin):
         COMPANY = "COMPANY", "Company"
         JOB_SEEKER = "JOB_SEEKER", "Job Seeker"
 
+    id = models.UUIDField(
+        primary_key=True,
+        default=uuid.uuid4,
+        editable=False,
+    )
+
+
     email = models.EmailField(unique=True)
 
     user_type = models.CharField(
@@ -64,6 +72,13 @@ class CompanyProfile(models.Model):
         PENDING = "PENDING", "Pending"
         APPROVED = "APPROVED", "Approved"
         REJECTED = "REJECTED", "Rejected"
+
+    id = models.UUIDField(
+        primary_key=True,
+        default=uuid.uuid4,
+        editable=False,
+    )
+
 
     user = models.OneToOneField(
         User,
@@ -135,6 +150,13 @@ class JobSeekerProfile(models.Model):
         PENDING = "PENDING", "Pending"
         APPROVED = "APPROVED", "Approved"
         REJECTED = "REJECTED", "Rejected"
+
+    id = models.UUIDField(
+        primary_key=True,
+        default=uuid.uuid4,
+        editable=False,
+    )
+
 
     user = models.OneToOneField(
         User,
@@ -247,6 +269,13 @@ class Notification(models.Model):
         )
 
         GENERAL = "GENERAL", "General"
+
+    id = models.UUIDField(
+        primary_key=True,
+        default=uuid.uuid4,
+        editable=False,
+    )
+
 
     user = models.ForeignKey(
         User,

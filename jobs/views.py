@@ -1,9 +1,9 @@
 from django.shortcuts import get_object_or_404
 
 from rest_framework import viewsets
+from rest_framework.exceptions import PermissionDenied
 from rest_framework.filters import OrderingFilter, SearchFilter
 from rest_framework.permissions import IsAuthenticated
-from rest_framework.response import Response
 
 from accounts.models import (
     CompanyProfile,
@@ -67,10 +67,16 @@ class JobViewSet(viewsets.ModelViewSet):
         )
 
         if company.approval_status != CompanyProfile.ApprovalStatus.APPROVED:
-            from rest_framework.exceptions import PermissionDenied
-
             raise PermissionDenied(
                 "Your company account has not been approved yet."
+            )
+
+        # Require a minimally complete profile before allowing job posts.
+        missing = self._missing_profile_fields(company)
+        if missing:
+            raise PermissionDenied(
+                "Please complete your company profile before posting a job. "
+                f"Missing: {', '.join(missing)}."
             )
 
         serializer.save(
@@ -84,7 +90,25 @@ class JobViewSet(viewsets.ModelViewSet):
             rejection_reason="",
         )
 
+    @staticmethod
+    def _missing_profile_fields(company) -> list[str]:
+        """Return a list of human-readable names of missing required fields."""
+        required = [
+            ("company_name", "company name"),
+            ("industry", "industry"),
+            ("description", "description"),
+            ("address", "address"),
+            ("phone", "phone"),
+        ]
 
+        missing = []
+        for field, label in required:
+            value = getattr(company, field, "") or ""
+            if not str(value).strip():
+                missing.append(label)
+
+        return missing
+        
 class JobApplicationViewSet(
     viewsets.GenericViewSet,
     viewsets.mixins.CreateModelMixin,

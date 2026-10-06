@@ -5,6 +5,7 @@ from accounts.models import (
     JobSeekerProfile,
     Notification,
 )
+import uuid
 
 
 class Job(models.Model):
@@ -22,6 +23,12 @@ class Job(models.Model):
         PUBLISHED = "PUBLISHED", "Published"
         CLOSED = "CLOSED", "Closed"
         REJECTED = "REJECTED", "Rejected"
+
+    id = models.UUIDField(
+        primary_key=True,
+        default=uuid.uuid4,
+        editable=False,
+    )
 
     company = models.ForeignKey(
         CompanyProfile,
@@ -94,26 +101,17 @@ class Job(models.Model):
     )
 
     def save(self, *args, **kwargs):
-        old_job = None
+        is_create = self._state.adding
 
-        if self.pk:
-            old_job = Job.objects.get(pk=self.pk)
+        old_status = None
+        if not is_create and self.pk:
+            try:
+                old_status = Job.objects.get(pk=self.pk).status
+            except Job.DoesNotExist:
+                old_status = None
 
         super().save(*args, **kwargs)
 
-        if old_job and old_job.status != self.status:
-            Notification.objects.create(
-                user=self.company.user,
-                notification_type=(
-                    Notification.NotificationType.JOB_STATUS_CHANGED
-                ),
-                title="Job Status Updated",
-                message=(
-                    f'Your job "{self.title}" status has changed '
-                    f'from "{old_job.get_status_display()}" '
-                    f'to "{self.get_status_display()}".'
-                ),
-            )
 
     def __str__(self):
         return self.title
@@ -128,6 +126,12 @@ class JobApplication(models.Model):
         INTERVIEW = "INTERVIEW", "Interview"
         ACCEPTED = "ACCEPTED", "Accepted"
         REJECTED = "REJECTED", "Rejected"
+
+    id = models.UUIDField(
+        primary_key=True,
+        default=uuid.uuid4,
+        editable=False,
+    )
 
     job = models.ForeignKey(
         Job,
