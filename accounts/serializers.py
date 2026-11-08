@@ -5,7 +5,7 @@ from djoser.serializers import (
     UserCreateSerializer as DjoserUserCreateSerializer,
 )
 
-from .models import CompanyProfile, JobSeekerProfile, Notification
+from .models import CompanyProfile, JobSeekerProfile, Notification, TeamMember
 
 
 User = get_user_model()
@@ -190,3 +190,61 @@ class NotificationSerializer(serializers.ModelSerializer):
             "message",
             "created_at",
         )
+
+class PublicTalentPoolSerializer(serializers.Serializer):
+    """
+    Payload sent by the public 'Join the talent pool' popup.
+    No authentication required.
+    """
+
+    full_name = serializers.CharField(max_length=200)
+    email = serializers.EmailField()
+    sector = serializers.CharField(max_length=100)
+    role = serializers.CharField(max_length=200)
+    link = serializers.URLField(required=False, allow_blank=True)
+    message = serializers.CharField(required=False, allow_blank=True)
+    cv = serializers.FileField(required=False, allow_null=True)
+
+    def validate_cv(self, value):
+        if value is None:
+            return value
+        if value.size > 5 * 1024 * 1024:
+            raise serializers.ValidationError(
+                "File is too large (max 5 MB)."
+            )
+        allowed = {
+            "application/pdf",
+            "application/msword",
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        }
+        content_type = getattr(value, "content_type", None)
+        if content_type and content_type not in allowed:
+            raise serializers.ValidationError(
+                "Upload a PDF, DOC, or DOCX file."
+            )
+        return value
+
+class TeamMemberSerializer(serializers.ModelSerializer):
+    image_url = serializers.SerializerMethodField()
+
+    class Meta:
+        model = TeamMember
+        fields = (
+            "id",
+            "image",
+            "image_url",
+            "first_name",
+            "last_name",
+            "role",
+            "description",
+        )
+        read_only_fields = ("id", "image_url")
+
+    def get_image_url(self, obj):
+        request = self.context.get("request")
+        if not obj.image:
+            return None
+        url = obj.image.url
+        if request is not None:
+            return request.build_absolute_uri(url)
+        return url

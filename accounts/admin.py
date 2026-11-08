@@ -1,8 +1,9 @@
 from django.contrib import admin
+from django.utils.html import format_html
 
 from unfold.admin import ModelAdmin
 
-from .models import User, CompanyProfile, JobSeekerProfile, Notification
+from .models import User, CompanyProfile, JobSeekerProfile, Notification, TeamMember
 
 
 @admin.register(User)
@@ -297,3 +298,92 @@ class NotificationAdmin(ModelAdmin):
             },
         ),
     )
+
+
+@admin.register(TeamMember)
+class TeamMemberAdmin(ModelAdmin):
+    list_display = (
+        "thumbnail",
+        "full_name",
+        "role",
+        "is_active",
+        "display_order",
+        "created_at",
+    )
+
+    list_display_links = ("thumbnail", "full_name")
+
+    list_filter = ("is_active",)
+
+    list_editable = ("is_active", "display_order")
+
+    search_fields = ("first_name", "last_name", "role")
+
+    readonly_fields = (
+        "preview",
+        "created_at",
+        "updated_at",
+    )
+
+    fieldsets = (
+        (
+            "Identity",
+            {
+                "fields": (
+                    "first_name",
+                    "last_name",
+                    "role",
+                ),
+            },
+        ),
+        (
+            "Profile",
+            {
+                "fields": (
+                    "image",
+                    "preview",
+                    "description",
+                ),
+            },
+        ),
+        (
+            "Visibility",
+            {
+                "fields": (
+                    "is_active",
+                    "display_order",
+                ),
+            },
+        ),
+        (
+            "System Information",
+            {
+                "classes": ("collapse",),
+                "fields": ("created_at", "updated_at"),
+            },
+        ),
+    )
+
+    @admin.display(description="Photo")
+    def thumbnail(self, obj):
+        if not obj.image:
+            return "—"
+        return format_html(
+            '<img src="{}" style="height:40px;width:40px;'
+            'object-fit:cover;border-radius:9999px;" />',
+            obj.image.url,
+        )
+
+    @admin.display(description="Name", ordering="first_name")
+    def full_name(self, obj):
+        return f"{obj.first_name} {obj.last_name}".strip()
+
+    @admin.display(description="Preview")
+    def preview(self, obj):
+        if not obj.image:
+            return "No image uploaded."
+        return format_html(
+            '<img src="{}" style="max-height:200px;'
+            'border-radius:12px;" />',
+            obj.image.url,
+        )

@@ -14,36 +14,22 @@ Including another URLconf
     1. Import the include() function: from django.urls import include, path
     2. Add a URL to urlpatterns:  path('blog/', include('blog.urls'))
 """
+
 from django.contrib import admin
 from django.urls import path, include
 from django.conf import settings
 from django.conf.urls.static import static
 
 urlpatterns = [
-    path('admin/', admin.site.urls),
-     # Djoser authentication
-    path(
-        "api/auth/",
-        include("djoser.urls")
-    ),
+    path("admin/", admin.site.urls),
 
-    # Djoser JWT
-    path(
-        "api/auth/",
-        include("djoser.urls.jwt")
-    ),
+    # Djoser auth (register, users/me, reset_password, reset_password_confirm…)
+    path("api/auth/", include("djoser.urls")),
+    # Djoser JWT (/jwt/create/, /jwt/refresh/, /jwt/verify/)
+    path("api/auth/", include("djoser.urls.jwt")),
 
-    # Accounts
-    path(
-        "api/accounts/",
-        include("accounts.urls")
-    ),
-
-    # Jobs
-    path(
-        "api/",
-        include("jobs.urls"),
-    ),
+    path("api/accounts/", include("accounts.urls")),
+    path("api/", include("jobs.urls")),
     path("api/news/", include("news.urls")),
 ]
 

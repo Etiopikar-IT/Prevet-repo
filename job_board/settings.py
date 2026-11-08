@@ -19,23 +19,23 @@ load_dotenv()  # Load environment variables from .env file
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 
+SITE_ID = 1
 
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/6.1/howto/deployment/checklist/
 
 # SECURITY WARNING: keep the secret key used in production secret!
 SECRET_KEY = 'django-insecure-e_u*efx*#_$h6b---_^awg+7^v9wd26m@+hun+&$wf&@zyh+mn'
+GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "")
+
 
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = False
+DEBUG = True
 
-ALLOWED_HOSTS = [
-    "prevetapi.etiopika.com",
-    "https://prevet.etiopika.com",
-]
+ALLOWED_HOSTS = ['*']
 CORS_ALLOWED_ORIGINS = [
-    "https://prevet.etiopika.com",
-    "prevetapi.etiopika.com",
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
 ]
 
 
@@ -45,6 +45,7 @@ INSTALLED_APPS = [
     'django.contrib.auth',
     'django.contrib.contenttypes',
     'django.contrib.sessions',
+    'django.contrib.sites',          
     'django.contrib.messages',
     'django.contrib.staticfiles',
 
@@ -94,9 +95,21 @@ REST_FRAMEWORK = {
     ],
 }
 
+DOMAIN = "localhost:5173"
+SITE_NAME = "Pre-Vet"
+
+
 DJOSER = {
     "USER_CREATE_PASSWORD_RETYPE": True,
     "TOKEN_MODEL": None,
+    "SEND_ACTIVATION_EMAIL": False,
+    "SET_PASSWORD_RETYPE": True,
+
+    # --- Password reset ---
+    # The path in the email link (relative to DOMAIN above).
+    "PASSWORD_RESET_CONFIRM_URL": "password/reset/confirm/{uid}/{token}",
+    # Require re_password on the confirm endpoint (matches our form).
+    "PASSWORD_RESET_CONFIRM_RETYPE": True,
 
     "SERIALIZERS": {
         "user_create": "accounts.serializers.UserCreateSerializer",
@@ -106,6 +119,7 @@ DJOSER = {
         "current_user": "accounts.serializers.UserSerializer",
     },
 }
+
 
 
 ROOT_URLCONF = 'job_board.urls'
@@ -183,11 +197,11 @@ STATIC_URL = 'static/'
 # Email
 # https://docs.djangoproject.com/en/6.1/topics/email/#topic-email-configuration
 
-MAILERS = {
-    'default': {
-        'BACKEND': 'django.core.mail.backends.console.EmailBackend',
-    },
-}
+# MAILERS = {
+#     'default': {
+#         'BACKEND': 'django.core.mail.backends.console.EmailBackend',
+#     },
+# }
 
 
 AUTH_USER_MODEL = "accounts.User"
@@ -216,3 +230,43 @@ STATICFILES_DIRS = [
 # --- Media files (user-uploaded files: logos, CVs, profile photos) ---
 MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "media"
+
+EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
+EMAIL_HOST = os.getenv("EMAIL_HOST", "smtp.gmail.com")
+EMAIL_PORT = int(os.getenv("EMAIL_PORT", "465"))
+EMAIL_USE_SSL = os.getenv("EMAIL_USE_SSL", "True").lower() == "true"
+EMAIL_USE_TLS = os.getenv("EMAIL_USE_TLS", "False").lower() == "true"
+
+EMAIL_HOST_USER = os.getenv("EMAIL_HOST_USER")
+EMAIL_HOST_PASSWORD = os.getenv("EMAIL_HOST_PASSWORD")
+DEFAULT_FROM_EMAIL = os.getenv("DEFAULT_FROM_EMAIL", EMAIL_HOST_USER)
+
+PUBLIC_LOGIN_URL = os.getenv(
+    "PUBLIC_LOGIN_URL",
+    "http://localhost:5173/login",
+)
+COMPANY_NAME = os.getenv("COMPANY_NAME", "Pre-Vet")
+
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "formatters": {
+        "verbose": {
+            "format": "[{asctime}] {levelname} {name}: {message}",
+            "style": "{",
+        },
+    },
+    "handlers": {
+        "console": {
+            "class": "logging.StreamHandler",
+            "formatter": "verbose",
+        },
+    },
+    "loggers": {
+        "accounts": {              # catches accounts.views AND accounts.utils
+            "handlers": ["console"],
+            "level": "INFO",
+            "propagate": False,
+        },
+    },
+}

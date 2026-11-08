@@ -3,8 +3,10 @@ from rest_framework.routers import DefaultRouter
 
 from .views import (
     CompanyProfileView,
-    JobSeekerProfileView,
+    # JobSeekerProfileView,
+    TeamMemberListView,
     NotificationViewSet,
+    PublicTalentPoolView,   # ← new
 )
 
 router = DefaultRouter()
@@ -16,13 +18,23 @@ urlpatterns = [
         CompanyProfileView.as_view(),
         name="company-profile",
     ),
+    # path(
+    #     "job-seeker/",
+    #     JobSeekerProfileView.as_view(),
+    #     name="job-seeker-profile",
+    # ),
+
+    # Public (unauthenticated) talent-pool submission
     path(
-        "job-seeker/",
-        JobSeekerProfileView.as_view(),
-        name="job-seeker-profile",
+        "team/",
+        TeamMemberListView.as_view(),
+        name="team-list",
+    ),
+    path(
+        "public/talent-pool/",
+        PublicTalentPoolView.as_view(),
+        name="public-talent-pool",
     ),
 
-    # The router already prefixes everything with "notifications/",
-    # so include it at the root of this URLconf.
     path("", include(router.urls)),
 ]

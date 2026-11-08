@@ -54,12 +54,10 @@ class JobSerializer(serializers.ModelSerializer):
             "salary_min",
             getattr(self.instance, "salary_min", None),
         )
-
         salary_max = attrs.get(
             "salary_max",
             getattr(self.instance, "salary_max", None),
         )
-
         if (
             salary_min is not None
             and salary_max is not None
@@ -68,50 +66,59 @@ class JobSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError({
                 "salary_max": "Maximum salary cannot be less than minimum salary."
             })
-
         return attrs
 
-
 class JobApplicationSerializer(serializers.ModelSerializer):
-    job_title = serializers.CharField(
-        source="job.title",
-        read_only=True,
-    )
+    # ---- write-only input ----
+    email = serializers.EmailField(write_only=True)
 
+    # ---- read-only output ----
+    job_title = serializers.CharField(source="job.title", read_only=True)
     company_name = serializers.CharField(
-        source="job.company.company_name",
-        read_only=True,
+        source="job.company.company_name", read_only=True
     )
-
     job_seeker_name = serializers.SerializerMethodField()
+    applicant_name = serializers.SerializerMethodField()
 
     class Meta:
         model = JobApplication
-
         fields = (
             "id",
+            "email",
             "job",
             "job_title",
             "company_name",
             "job_seeker_name",
+            "applicant_name",
             "cover_letter",
             "status",
             "created_at",
             "updated_at",
         )
-
         read_only_fields = (
             "id",
             "job_title",
             "company_name",
             "job_seeker_name",
+            "applicant_name",
             "status",
             "created_at",
             "updated_at",
         )
+
+    def validate_email(self, value):
+        return value.strip().lower()
+
+    def create(self, validated_data):
+        validated_data.pop("email", None)
+        return super().create(validated_data)
 
     def get_job_seeker_name(self, obj):
         return (
             f"{obj.job_seeker.first_name} "
             f"{obj.job_seeker.last_name}"
         ).strip()
+
+    def get_applicant_name(self, obj):
+        name = f"{obj.first_name or ''} {obj.last_name or ''}".strip()
+        return name or self.get_job_seeker_name(obj)

@@ -112,7 +112,6 @@ class Job(models.Model):
 
         super().save(*args, **kwargs)
 
-
     def __str__(self):
         return self.title
 
@@ -145,6 +144,17 @@ class JobApplication(models.Model):
         related_name="applications",
     )
 
+    # --- NEW: name captured at submission time ---
+    first_name = models.CharField(
+        max_length=150,
+        blank=True,
+    )
+
+    last_name = models.CharField(
+        max_length=150,
+        blank=True,
+    )
+
     cover_letter = models.TextField(
         blank=True,
     )
@@ -174,9 +184,11 @@ class JobApplication(models.Model):
     def save(self, *args, **kwargs):
         old_application = None
 
-        if self.pk:
-            old_application = JobApplication.objects.get(
-                pk=self.pk
+        if not self._state.adding and self.pk:
+            old_application = (
+                JobApplication.objects
+                .filter(pk=self.pk)
+                .first()
             )
 
         super().save(*args, **kwargs)
