@@ -5,7 +5,7 @@ from djoser.serializers import (
     UserCreateSerializer as DjoserUserCreateSerializer,
 )
 
-from .models import CompanyProfile, JobSeekerProfile, Notification, TeamMember
+from .models import CompanyProfile, JobSeekerProfile, Notification, TeamMember, FAQ
 
 
 User = get_user_model()
@@ -153,6 +153,15 @@ class JobSeekerProfileSerializer(serializers.ModelSerializer):
             "phone",
             "location",
             "professional_title",
+
+            # New
+            "category",
+            "sector",
+            "role",
+            "career_status",
+            "experience_level",
+            "work_mode",
+
             "about",
             "skills",
             "education",
@@ -190,39 +199,35 @@ class NotificationSerializer(serializers.ModelSerializer):
             "message",
             "created_at",
         )
-
 class PublicTalentPoolSerializer(serializers.Serializer):
-    """
-    Payload sent by the public 'Join the talent pool' popup.
-    No authentication required.
-    """
-
     full_name = serializers.CharField(max_length=200)
     email = serializers.EmailField()
-    sector = serializers.CharField(max_length=100)
-    role = serializers.CharField(max_length=200)
+
+    category = serializers.CharField(max_length=120, required=False, allow_blank=True)
+    sector = serializers.CharField(max_length=120, required=False, allow_blank=True)
+    role = serializers.CharField(max_length=200, required=False, allow_blank=True)
+
+    career_status = serializers.ChoiceField(
+        choices=JobSeekerProfile.CareerStatus.choices,
+        required=False,
+        allow_blank=True,
+    )
+    experience_level = serializers.ChoiceField(
+        choices=JobSeekerProfile.ExperienceLevel.choices,
+        required=False,
+        allow_blank=True,
+    )
+    work_mode = serializers.ChoiceField(
+        choices=JobSeekerProfile.WorkMode.choices,
+        required=False,
+        allow_blank=True,
+    )
+    location = serializers.CharField(max_length=255, required=False, allow_blank=True)
+
     link = serializers.URLField(required=False, allow_blank=True)
     message = serializers.CharField(required=False, allow_blank=True)
     cv = serializers.FileField(required=False, allow_null=True)
-
-    def validate_cv(self, value):
-        if value is None:
-            return value
-        if value.size > 5 * 1024 * 1024:
-            raise serializers.ValidationError(
-                "File is too large (max 5 MB)."
-            )
-        allowed = {
-            "application/pdf",
-            "application/msword",
-            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-        }
-        content_type = getattr(value, "content_type", None)
-        if content_type and content_type not in allowed:
-            raise serializers.ValidationError(
-                "Upload a PDF, DOC, or DOCX file."
-            )
-        return value
+    
 
 class TeamMemberSerializer(serializers.ModelSerializer):
     image_url = serializers.SerializerMethodField()
@@ -248,3 +253,23 @@ class TeamMemberSerializer(serializers.ModelSerializer):
         if request is not None:
             return request.build_absolute_uri(url)
         return url
+
+
+
+
+class FAQSerializer(serializers.ModelSerializer):
+    category_label = serializers.CharField(
+        source="get_category_display", read_only=True
+    )
+
+    class Meta:
+        model = FAQ
+        fields = (
+            "id",
+            "question",
+            "answer",
+            "category",
+            "category_label",
+            "display_order",
+        )
+        read_only_fields = fields

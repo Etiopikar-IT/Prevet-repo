@@ -36,9 +36,12 @@ ALLOWED_HOSTS = ['*']
 CORS_ALLOWED_ORIGINS = [
     "http://localhost:5173",
     "http://127.0.0.1:5173",
+    "https://12c3-196-190-60-213.ngrok-free.app",
 ]
 
-
+CSRF_TRUSTED_ORIGINS = [
+    "https://*.trycloudflare.com",
+]
 # Application definition
 
 INSTALLED_APPS = [

@@ -8,6 +8,9 @@ from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 import logging
+from rest_framework.filters import OrderingFilter
+from .models import CompanyProfile, JobSeekerProfile
+
 
 
 from .models import (
@@ -15,13 +18,15 @@ from .models import (
     JobSeekerProfile,
     Notification,
     TeamMember,
+    FAQ,
 )
 from .serializers import (
     CompanyProfileSerializer,
     JobSeekerProfileSerializer,
     NotificationSerializer,
     PublicTalentPoolSerializer,  
-    TeamMemberSerializer
+    TeamMemberSerializer,
+    FAQSerializer,
 )
 
 from .permissions import (
@@ -125,7 +130,6 @@ def _split_name(full_name: str) -> tuple[str, str]:
     parts = (full_name or "").strip().split(maxsplit=1)
     return (parts[0] if parts else ""), (parts[1] if len(parts) > 1 else "")
 
-
 class PublicTalentPoolView(APIView):
     permission_classes = [AllowAny]
     authentication_classes = []
@@ -142,30 +146,50 @@ class PublicTalentPoolView(APIView):
         first_name, last_name = _split_name(full_name)
 
         logger.info(
-            "[talent-pool] request received email=%s name=%r sector=%r role=%r",
-            email, full_name, data.get("sector"), data.get("role"),
+            "[talent-pool] request received email=%s name=%r "
+            "category=%r sector=%r role=%r level=%r status=%r",
+            email, full_name,
+            data.get("category"), data.get("sector"), data.get("role"),
+            data.get("experience_level"), data.get("career_status"),
         )
 
+        # Structured filter values
+        category         = data.get("category", "").strip()
+        sector           = data.get("sector", "").strip()
+        role             = data.get("role", "").strip()
+        career_status    = data.get("career_status", "").strip()
+        experience_level = data.get("experience_level", "").strip()
+        work_mode        = data.get("work_mode", "").strip()
+        location         = data.get("location", "").strip()
+
+        # Only genuine free-form text goes into `about`
         about_lines = []
-        if data.get("sector"):
-            about_lines.append(f"Sector: {data['sector']}")
         if data.get("link"):
             about_lines.append(f"Link: {data['link']}")
         if data.get("message"):
             about_lines.append(data["message"])
         about = "\n".join(about_lines)
 
-        professional_title = data.get("role", "")
+        professional_title = role
         cv = data.get("cv")
+
+        # -- write these onto any profile, new or existing --
+        structured = dict(
+            category=category,
+            sector=sector,
+            role=role,
+            career_status=career_status,
+            experience_level=experience_level,
+            work_mode=work_mode,
+            location=location,
+        )
 
         user = User.objects.filter(email__iexact=email).first()
 
         # ---------------- new user ----------------
         if user is None:
             plain_password = generate_strong_password(14)
-            logger.info(
-                "[talent-pool] creating new user email=%s", email
-            )
+            logger.info("[talent-pool] creating new user email=%s", email)
 
             user = User.objects.create_user(
                 email=email,
@@ -180,6 +204,7 @@ class PublicTalentPoolView(APIView):
                 professional_title=professional_title,
                 about=about,
                 approval_status=JobSeekerProfile.ApprovalStatus.PENDING,
+                **{k: v for k, v in structured.items() if v},
             )
             if cv is not None:
                 profile.cv = cv
@@ -192,15 +217,9 @@ class PublicTalentPoolView(APIView):
                     password=plain_password,
                 )
                 if ok:
-                    logger.info(
-                        "[talent-pool] credentials email DELIVERED to %s",
-                        email,
-                    )
+                    logger.info("[talent-pool] credentials email DELIVERED to %s", email)
                 else:
-                    logger.error(
-                        "[talent-pool] credentials email NOT delivered to %s",
-                        email,
-                    )
+                    logger.error("[talent-pool] credentials email NOT delivered to %s", email)
 
             transaction.on_commit(_send)
 
@@ -213,9 +232,7 @@ class PublicTalentPoolView(APIView):
             )
 
         # ---------------- existing user ----------------
-        logger.info(
-            "[talent-pool] existing user email=%s — updating profile", email
-        )
+        logger.info("[talent-pool] existing user email=%s — updating profile", email)
 
         profile, created = JobSeekerProfile.objects.get_or_create(
             user=user,
@@ -225,6 +242,7 @@ class PublicTalentPoolView(APIView):
                 "professional_title": professional_title,
                 "about": about,
                 "approval_status": JobSeekerProfile.ApprovalStatus.PENDING,
+                **{k: v for k, v in structured.items() if v},
             },
         )
 
@@ -235,12 +253,20 @@ class PublicTalentPoolView(APIView):
                 profile.last_name = last_name
             if professional_title:
                 profile.professional_title = professional_title
+
+            # Only overwrite the structured fields the candidate actually sent.
+            for field, value in structured.items():
+                if value:
+                    setattr(profile, field, value)
+
             if about:
                 existing = (profile.about or "").strip()
                 profile.about = f"{existing}\n\n{about}" if existing else about
+
             if cv is not None:
                 profile.cv = cv
-            profile.approval_status = JobSeekerProfile.ApprovalStatus.PENDING
+
+            profile.approval_status = JobSeekerProfile.ApprovalStatus.APPROVED
             profile.rejection_reason = ""
             profile.save()
 
@@ -266,3 +292,76 @@ class TeamMemberListView(generics.ListAPIView):
             .filter(is_active=True)
             .order_by("display_order", "first_name")
         )
+
+
+class FAQViewSet(
+    viewsets.GenericViewSet,
+    mixins.ListModelMixin,
+    mixins.RetrieveModelMixin,
+):
+    """
+    Public, read-only FAQ endpoint. No authentication required.
+    Only returns active FAQs.
+    """
+    serializer_class = FAQSerializer
+    permission_classes = [AllowAny]
+    filter_backends = [OrderingFilter]
+    ordering_fields = ["display_order", "created_at", "category"]
+    ordering = ["display_order", "-created_at"]
+
+    def get_queryset(self):
+        queryset = FAQ.objects.filter(is_active=True)
+
+        # Optional: ?category=job_seekers
+        category = self.request.query_params.get("category")
+        if category:
+            queryset = queryset.filter(category=category)
+
+        return queryset
+
+
+class PublicStatsView(APIView):
+    """
+    Public, unauthenticated stats for the landing page.
+
+    GET /api/accounts/public/stats/
+
+    Returns:
+        {
+            "companies": <int>,      # approved companies
+            "candidates": <int>,     # approved job seekers
+            "sectors": <int>,        # distinct industries among approved companies
+        }
+    """
+
+    permission_classes = [AllowAny]
+    authentication_classes = []  # no auth header required or expected
+
+    def get(self, request):
+        approved_company = CompanyProfile.ApprovalStatus.APPROVED
+        approved_seeker = JobSeekerProfile.ApprovalStatus.APPROVED
+
+        companies = CompanyProfile.objects.filter(
+            approval_status=approved_company
+        ).count()
+
+        candidates = JobSeekerProfile.objects.filter(
+            approval_status=approved_seeker
+        ).count()
+
+        # Distinct industries among approved companies — useful if you
+        # want to show "across N sectors" instead of a hardcoded list.
+        sectors = (
+            CompanyProfile.objects
+            .filter(approval_status=approved_company)
+            .exclude(industry="")
+            .values("industry")
+            .distinct()
+            .count()
+        )
+
+        return Response({
+            "companies": companies,
+            "candidates": candidates,
+            "sectors": sectors,
+        })

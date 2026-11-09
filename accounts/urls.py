@@ -7,10 +7,14 @@ from .views import (
     TeamMemberListView,
     NotificationViewSet,
     PublicTalentPoolView,   # ← new
+    FAQViewSet,             # ← new
+    PublicStatsView,
+
 )
 
 router = DefaultRouter()
 router.register("notifications", NotificationViewSet, basename="notification")
+router.register(r"faqs", FAQViewSet, basename="faq")
 
 urlpatterns = [
     path(
@@ -30,6 +34,9 @@ urlpatterns = [
         TeamMemberListView.as_view(),
         name="team-list",
     ),
+        path("", include(router.urls)
+    ),
+    path("public/stats/", PublicStatsView.as_view(), name="public-stats"),
     path(
         "public/talent-pool/",
         PublicTalentPoolView.as_view(),

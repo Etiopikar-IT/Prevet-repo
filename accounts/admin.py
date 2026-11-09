@@ -3,7 +3,7 @@ from django.utils.html import format_html
 
 from unfold.admin import ModelAdmin
 
-from .models import User, CompanyProfile, JobSeekerProfile, Notification, TeamMember
+from .models import User, CompanyProfile, JobSeekerProfile, Notification, TeamMember, FAQ
 
 
 @admin.register(User)
@@ -162,12 +162,20 @@ class JobSeekerProfileAdmin(ModelAdmin):
         "last_name",
         "user",
         "professional_title",
+        "experience_level",
+        "career_status",
+        "location",
         "approval_status",
         "created_at",
     )
 
     list_filter = (
         "approval_status",
+        "experience_level",
+        "career_status",
+        "work_mode",
+        "category",
+        "sector",
     )
 
     search_fields = (
@@ -175,6 +183,9 @@ class JobSeekerProfileAdmin(ModelAdmin):
         "last_name",
         "user__email",
         "professional_title",
+        "role",
+        "sector",
+        "category",
         "location",
     )
 
@@ -196,6 +207,7 @@ class JobSeekerProfileAdmin(ModelAdmin):
                     "first_name",
                     "last_name",
                     "profile_photo",
+                    "banner",
                     "phone",
                     "location",
                 ),
@@ -211,6 +223,24 @@ class JobSeekerProfileAdmin(ModelAdmin):
                     "education",
                     "experience",
                     "cv",
+                ),
+            },
+        ),
+        (
+            "Matching & Preferences",
+            {
+                "fields": (
+                    "category",
+                    "sector",
+                    "role",
+                    "experience_level",
+                    "career_status",
+                    "work_mode",
+                ),
+                "description": (
+                    "Used to filter candidates and match them to open roles. "
+                    "These values come from the public talent-pool form and "
+                    "can be corrected here if needed."
                 ),
             },
         ),
@@ -387,3 +417,52 @@ class TeamMemberAdmin(ModelAdmin):
             'border-radius:12px;" />',
             obj.image.url,
         )
+
+
+
+
+@admin.register(FAQ)
+class FAQAdmin(ModelAdmin):
+    list_display = (
+        "question",
+        "category",
+        "is_active",
+        "display_order",
+        "updated_at",
+    )
+
+    list_filter = ("is_active", "category")
+    search_fields = ("question", "answer")
+    list_editable = ("is_active", "display_order")
+    ordering = ("display_order", "-created_at")
+
+    readonly_fields = ("created_at", "updated_at")
+
+    fieldsets = (
+        (
+            "Content",
+            {
+                "fields": (
+                    "question",
+                    "answer",
+                    "category",
+                )
+            },
+        ),
+        (
+            "Visibility",
+            {
+                "fields": (
+                    "is_active",
+                    "display_order",
+                )
+            },
+        ),
+        (
+            "System Information",
+            {
+                "classes": ("collapse",),
+                "fields": ("created_at", "updated_at"),
+            },
+        ),
+    )
