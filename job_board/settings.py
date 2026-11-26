@@ -40,13 +40,16 @@ ALLOWED_HOSTS = [
     "localhost",
     "127.0.0.1",
 ]
-CSRF_TRUSTED_ORIGINS = [
-    "https://*.onrender.com",
+
+CORS_ALLOWED_ORIGINS = [
+    "https://pre-vet-job-board.onrender.com",
 ]
 
 CSRF_TRUSTED_ORIGINS = [
+    "https://*.onrender.com",
     "https://*.trycloudflare.com",
 ]
+
 # Application definition
 
 INSTALLED_APPS = [
