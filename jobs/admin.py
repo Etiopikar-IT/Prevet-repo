@@ -8,6 +8,19 @@ from unfold.admin import ModelAdmin
 from .models import Job, JobApplication
 
 
+def get_urls(self):
+    urls = super().get_urls()
+
+    custom_urls = [
+        path(
+            "<path:object_id>/extract-cv/",
+            self.admin_site.admin_view(self.extract_cv_view),
+            name=f"{self.opts.app_label}_{self.opts.model_name}_extract_cv",
+        ),
+    ]
+
+    return custom_urls + urls
+
 @admin.register(Job)
 class JobAdmin(ModelAdmin):
     list_display = (

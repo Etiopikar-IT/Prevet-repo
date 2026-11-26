@@ -1,7 +1,5 @@
 import logging
-import threading
 
-from django.db import close_old_connections
 from django.shortcuts import get_object_or_404
 
 from rest_framework import status as http_status
@@ -15,21 +13,23 @@ from accounts.models import CompanyProfile, JobSeekerProfile
 
 from .filters import JobFilter
 from .models import Job, JobApplication
-from .permissions import IsCompany, IsJobSeeker
+from .permissions import IsCompany
 from .serializers import JobApplicationSerializer, JobSerializer
-from .services.cover_letter import extract_cv_text, generate_cover_letter
+from .services.cover_letter import extract_cv_text
 
 logger = logging.getLogger(__name__)
 
-
-def _background_cover_letter(application_id: str) -> None:
+def _generate_cover_letter_for(application_id: str) -> None:
     """
-    Generate the cover letter off the request thread. Best-effort.
+    Generate and persist the cover letter for a single application.
 
-    If the server restarts mid-call, the thread dies and the cover
-    letter stays blank — acceptable for a non-critical enhancement.
+    Runs synchronously inside the request now. Failures are logged and
+    swallowed so a Gemini hiccup never turns a successful application
+    into a 500.
     """
     close_old_connections()
+    logger.info("[cover-letter] start application=%s", application_id)
+
     try:
         try:
             application = JobApplication.objects.select_related(
@@ -37,52 +37,67 @@ def _background_cover_letter(application_id: str) -> None:
             ).get(pk=application_id)
         except JobApplication.DoesNotExist:
             logger.info(
-                "Background cover letter: application %s gone",
-                application_id,
+                "[cover-letter] application %s gone, aborting", application_id,
             )
             return
 
         if application.cover_letter:
+            logger.info(
+                "[cover-letter] application %s already has a cover letter, skipping",
+                application_id,
+            )
             return
 
         job_seeker = application.job_seeker
         cv = getattr(job_seeker, "cv", None)
+        cv_name = getattr(cv, "name", "") if cv else ""
+        logger.info(
+            "[cover-letter] job_seeker=%s cv_name=%r",
+            job_seeker.pk, cv_name,
+        )
 
-        if not (cv and getattr(cv, "name", "")):
-            logger.info(
-                "Background cover letter: no CV on profile %s",
-                job_seeker.pk,
+        if not cv_name:
+            logger.warning(
+                "[cover-letter] no CV on profile %s, aborting", job_seeker.pk,
             )
             return
 
+        # 1) Extract text from CV
         try:
             cv_text = extract_cv_text(cv)
+        except Exception as exc:
+            logger.exception(
+                "[cover-letter] CV extraction failed for %s: %s",
+                application_id, exc,
+            )
+            return
+
+        # 2) Generate via Gemini
+        try:
             letter = generate_cover_letter(
                 cv_text=cv_text,
                 job_title=application.job.title,
                 company_name=application.job.company.company_name,
                 job_description=application.job.description or "",
             )
-        except (ValueError, RuntimeError) as exc:
-            logger.warning(
-                "Background cover letter failed for %s: %s",
+        except Exception as exc:
+            logger.exception(
+                "[cover-letter] Gemini generation failed for %s: %s",
                 application_id, exc,
             )
             return
 
-        # Only write if still blank (don't clobber a manual edit).
-        JobApplication.objects.filter(
+        # 3) Save only if still blank (don't clobber manual edits)
+        updated = JobApplication.objects.filter(
             pk=application_id, cover_letter=""
         ).update(cover_letter=letter)
-
         logger.info(
-            "Background cover letter generated for %s (%d chars)",
-            application_id, len(letter),
+            "[cover-letter] saved cover letter for %s (%d chars, updated=%d row)",
+            application_id, len(letter), updated,
         )
     except Exception:
         logger.exception(
-            "Unexpected error in background cover letter for %s",
-            application_id,
+            "[cover-letter] unexpected error for %s", application_id,
         )
     finally:
         close_old_connections()
@@ -179,78 +194,135 @@ class JobApplicationViewSet(
     viewsets.mixins.ListModelMixin,
     viewsets.mixins.RetrieveModelMixin,
 ):
+
     serializer_class = JobApplicationSerializer
 
     def get_permissions(self):
         if self.action == "create":
             return [AllowAny()]
+
         return [IsAuthenticated()]
 
     def get_queryset(self):
         user = self.request.user
+
         if not user.is_authenticated:
             return JobApplication.objects.none()
+
         if user.user_type == user.UserType.COMPANY:
             return JobApplication.objects.filter(
                 job__company__user=user
-            ).select_related("job", "job__company", "job_seeker")
+            ).select_related(
+                "job",
+                "job__company",
+                "job_seeker",
+            )
+
         if user.user_type == user.UserType.JOB_SEEKER:
             return JobApplication.objects.filter(
                 job_seeker__user=user
-            ).select_related("job", "job__company", "job_seeker")
+            ).select_related(
+                "job",
+                "job__company",
+                "job_seeker",
+            )
+
         return JobApplication.objects.none()
 
     def create(self, request, *args, **kwargs):
-        email = (request.data.get("email") or "").strip().lower()
+
+        email = (
+            request.data.get("email") or ""
+        ).strip().lower()
+
         job_id = request.data.get("job")
 
         if not email:
-            raise ValidationError({"email": "This field is required."})
+            raise ValidationError({
+                "email": "This field is required."
+            })
+
         if not job_id:
-            raise ValidationError({"job": "This field is required."})
+            raise ValidationError({
+                "job": "This field is required."
+            })
 
         job = get_object_or_404(
-            Job, id=job_id, status=Job.Status.PUBLISHED,
+            Job,
+            id=job_id,
+            status=Job.Status.PUBLISHED,
         )
 
-        # Look up the profile — no auto-create.
         job_seeker = (
             JobSeekerProfile.objects
             .filter(user__email__iexact=email)
             .select_related("user")
             .first()
         )
+
         if job_seeker is None:
             raise ValidationError({
                 "email": "Please join the talent pool first."
             })
 
         if JobApplication.objects.filter(
-            job=job, job_seeker=job_seeker
+            job=job,
+            job_seeker=job_seeker,
         ).exists():
             raise ValidationError({
                 "job": "You have already applied for this job."
             })
 
         serializer = self.get_serializer(data=request.data)
+
         serializer.is_valid(raise_exception=True)
+
+        # ----------------------------------
+        # Extract CV text
+        # ----------------------------------
+
+        cover_letter = ""
+
+        try:
+            cv_file = job_seeker.cv
+
+            if cv_file:
+                cover_letter = extract_cv_text(cv_file)
+
+                logger.info(
+                    "CV successfully extracted for job seeker %s",
+                    job_seeker.pk,
+                )
+
+            else:
+                logger.warning(
+                    "No CV uploaded for job seeker %s",
+                    job_seeker.pk,
+                )
+
+        except Exception:
+            logger.exception(
+                "CV extraction failed for job seeker %s",
+                job_seeker.pk,
+            )
+
+            # Application can still be submitted.
+            cover_letter = ""
+
+        # ----------------------------------
+        # Create job application
+        # ----------------------------------
+
         application = serializer.save(
             job=job,
             job_seeker=job_seeker,
             first_name=job_seeker.first_name,
             last_name=job_seeker.last_name,
-            cover_letter="",                       # filled in by the thread
+            cover_letter=cover_letter,
             status=JobApplication.Status.SUBMITTED,
         )
 
-        # Fire-and-forget. The 201 returns immediately.
-        threading.Thread(
-            target=_background_cover_letter,
-            args=(str(application.id),),
-            daemon=True,
-        ).start()
-
         return Response(
-            serializer.data,
+            self.get_serializer(application).data,
             status=http_status.HTTP_201_CREATED,
         )
