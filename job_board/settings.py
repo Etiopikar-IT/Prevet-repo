@@ -25,18 +25,23 @@ SITE_ID = 1
 # See https://docs.djangoproject.com/en/6.1/howto/deployment/checklist/
 
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = 'django-insecure-e_u*efx*#_$h6b---_^awg+7^v9wd26m@+hun+&$wf&@zyh+mn'
+SECRET_KEY = os.environ.get(
+    "SECRET_KEY",
+    "django-insecure-local-development-key"
+)
 GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "")
 
 
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
+DEBUG = os.environ.get("DEBUG", "False") == "True"
 
-ALLOWED_HOSTS = ['*']
-CORS_ALLOWED_ORIGINS = [
-    "http://localhost:5173",
-    "http://127.0.0.1:5173",
-    "https://12c3-196-190-60-213.ngrok-free.app",
+ALLOWED_HOSTS = [
+    ".onrender.com",
+    "localhost",
+    "127.0.0.1",
+]
+CSRF_TRUSTED_ORIGINS = [
+    "https://*.onrender.com",
 ]
 
 CSRF_TRUSTED_ORIGINS = [
@@ -75,6 +80,7 @@ INSTALLED_APPS = [
 MIDDLEWARE = [
     "corsheaders.middleware.CorsMiddleware",   
     'django.middleware.security.SecurityMiddleware',
+    "whitenoise.middleware.WhiteNoiseMiddleware",
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
@@ -214,11 +220,18 @@ UNFOLD = {
     "SHOW_VIEW_ON_SITE": True,
 }
 
-STATIC_URL = "/static/"
+STATIC_URL = "static/"
 
-# Where `collectstatic` gathers files for production.
-# Not used in dev, but Django expects it to be set.
 STATIC_ROOT = BASE_DIR / "staticfiles"
+
+STORAGES = {
+    "default": {
+        "BACKEND": "django.core.files.storage.FileSystemStorage",
+    },
+    "staticfiles": {
+        "BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage",
+    },
+}
 
 # Extra directories Django looks in for static files during dev
 # (e.g. a shared `static/` folder at the project root).
