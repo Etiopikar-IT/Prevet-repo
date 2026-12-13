@@ -140,7 +140,6 @@ class CompanyProfileSerializer(serializers.ModelSerializer):
             "updated_at",
         )
 
-
 class JobSeekerProfileSerializer(serializers.ModelSerializer):
     class Meta:
         model = JobSeekerProfile
@@ -153,15 +152,12 @@ class JobSeekerProfileSerializer(serializers.ModelSerializer):
             "phone",
             "location",
             "professional_title",
-
-            # New
             "category",
             "sector",
             "role",
             "career_status",
             "experience_level",
             "work_mode",
-
             "about",
             "skills",
             "education",
@@ -172,6 +168,7 @@ class JobSeekerProfileSerializer(serializers.ModelSerializer):
             "created_at",
             "updated_at",
         )
+
         read_only_fields = (
             "id",
             "approval_status",
@@ -179,7 +176,6 @@ class JobSeekerProfileSerializer(serializers.ModelSerializer):
             "created_at",
             "updated_at",
         )
-
 
 class NotificationSerializer(serializers.ModelSerializer):
     class Meta:

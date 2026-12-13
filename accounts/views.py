@@ -130,6 +130,7 @@ def _split_name(full_name: str) -> tuple[str, str]:
     parts = (full_name or "").strip().split(maxsplit=1)
     return (parts[0] if parts else ""), (parts[1] if len(parts) > 1 else "")
 
+
 class PublicTalentPoolView(APIView):
     permission_classes = [AllowAny]
     authentication_classes = []
@@ -146,50 +147,60 @@ class PublicTalentPoolView(APIView):
         first_name, last_name = _split_name(full_name)
 
         logger.info(
-            "[talent-pool] request received email=%s name=%r "
-            "category=%r sector=%r role=%r level=%r status=%r",
+            "[talent-pool] request received email=%s name=%r",
             email, full_name,
-            data.get("category"), data.get("sector"), data.get("role"),
-            data.get("experience_level"), data.get("career_status"),
         )
 
-        # Structured filter values
-        category         = data.get("category", "").strip()
-        sector           = data.get("sector", "").strip()
-        role             = data.get("role", "").strip()
-        career_status    = data.get("career_status", "").strip()
+        category = data.get("category", "").strip()
+        sector = data.get("sector", "").strip()
+        role = data.get("role", "").strip()
+        career_status = data.get("career_status", "").strip()
         experience_level = data.get("experience_level", "").strip()
-        work_mode        = data.get("work_mode", "").strip()
-        location         = data.get("location", "").strip()
+        work_mode = data.get("work_mode", "").strip()
+        location = data.get("location", "").strip()
 
-        # Only genuine free-form text goes into `about`
         about_lines = []
+
         if data.get("link"):
             about_lines.append(f"Link: {data['link']}")
+
         if data.get("message"):
             about_lines.append(data["message"])
+
         about = "\n".join(about_lines)
 
         professional_title = role
         cv = data.get("cv")
 
-        # -- write these onto any profile, new or existing --
-        structured = dict(
-            category=category,
-            sector=sector,
-            role=role,
-            career_status=career_status,
-            experience_level=experience_level,
-            work_mode=work_mode,
-            location=location,
-        )
+        structured = {
+            "category": category,
+            "sector": sector,
+            "role": role,
+            "career_status": career_status,
+            "experience_level": experience_level,
+            "work_mode": work_mode,
+            "location": location,
+        }
+
+        structured = {
+            key: value
+            for key, value in structured.items()
+            if value
+        }
 
         user = User.objects.filter(email__iexact=email).first()
+        is_new_user = user is None
 
-        # ---------------- new user ----------------
-        if user is None:
+        # ---------------------------------
+        # Create user if it doesn't exist
+        # ---------------------------------
+        if is_new_user:
             plain_password = generate_strong_password(14)
-            logger.info("[talent-pool] creating new user email=%s", email)
+
+            logger.info(
+                "[talent-pool] creating new user email=%s",
+                email,
+            )
 
             user = User.objects.create_user(
                 email=email,
@@ -197,43 +208,43 @@ class PublicTalentPoolView(APIView):
                 user_type=User.UserType.JOB_SEEKER,
             )
 
-            profile = JobSeekerProfile.objects.create(
-                user=user,
-                first_name=first_name,
-                last_name=last_name,
-                professional_title=professional_title,
-                about=about,
-                approval_status=JobSeekerProfile.ApprovalStatus.PENDING,
-                **{k: v for k, v in structured.items() if v},
-            )
-            if cv is not None:
-                profile.cv = cv
-                profile.save(update_fields=["cv"])
-
             def _send():
                 ok = send_talent_pool_credentials_email(
                     to_email=email,
                     full_name=full_name,
                     password=plain_password,
                 )
+
                 if ok:
-                    logger.info("[talent-pool] credentials email DELIVERED to %s", email)
+                    logger.info(
+                        "[talent-pool] credentials email DELIVERED to %s",
+                        email,
+                    )
                 else:
-                    logger.error("[talent-pool] credentials email NOT delivered to %s", email)
+                    logger.error(
+                        "[talent-pool] credentials email NOT delivered to %s",
+                        email,
+                    )
 
             transaction.on_commit(_send)
 
+        # ---------------------------------
+        # Validate existing account
+        # ---------------------------------
+        elif user.user_type != User.UserType.JOB_SEEKER:
             return Response(
                 {
-                    "detail": "Application received. We've emailed your login details.",
-                    "created": True,
+                    "detail": (
+                        "This email belongs to a company account. "
+                        "Please use a different email address."
+                    )
                 },
-                status=status.HTTP_201_CREATED,
+                status=status.HTTP_400_BAD_REQUEST,
             )
 
-        # ---------------- existing user ----------------
-        logger.info("[talent-pool] existing user email=%s — updating profile", email)
-
+        # ---------------------------------
+        # Create or retrieve job seeker profile
+        # ---------------------------------
         profile, created = JobSeekerProfile.objects.get_or_create(
             user=user,
             defaults={
@@ -241,42 +252,82 @@ class PublicTalentPoolView(APIView):
                 "last_name": last_name,
                 "professional_title": professional_title,
                 "about": about,
-                "approval_status": JobSeekerProfile.ApprovalStatus.PENDING,
-                **{k: v for k, v in structured.items() if v},
+                "approval_status": (
+                    JobSeekerProfile.ApprovalStatus.PENDING
+                ),
+                **structured,
             },
         )
 
+        # ---------------------------------
+        # Update existing profile
+        # ---------------------------------
         if not created:
             if first_name:
                 profile.first_name = first_name
+
             if last_name:
                 profile.last_name = last_name
+
             if professional_title:
                 profile.professional_title = professional_title
 
-            # Only overwrite the structured fields the candidate actually sent.
             for field, value in structured.items():
-                if value:
-                    setattr(profile, field, value)
+                setattr(profile, field, value)
 
             if about:
                 existing = (profile.about or "").strip()
-                profile.about = f"{existing}\n\n{about}" if existing else about
+                profile.about = (
+                    f"{existing}\n\n{about}"
+                    if existing else about
+                )
 
             if cv is not None:
                 profile.cv = cv
 
-            profile.approval_status = JobSeekerProfile.ApprovalStatus.APPROVED
-            profile.rejection_reason = ""
+            # Preserve the existing approval status.
+            # Do not automatically approve a rejected or pending profile.
+
             profile.save()
+
+        # ---------------------------------
+        # Upload CV for newly created profile
+        # ---------------------------------
+        elif cv is not None:
+            profile.cv = cv
+            profile.save(update_fields=["cv", "updated_at"])
+
+        logger.info(
+            "[talent-pool] profile %s user=%s",
+            "created" if created else "updated",
+            email,
+        )
+
+        if is_new_user:
+            return Response(
+                {
+                    "detail": (
+                        "Application received. "
+                        "We've emailed your login details."
+                    ),
+                    "created": True,
+                    "profile_id": str(profile.id),
+                },
+                status=status.HTTP_201_CREATED,
+            )
 
         return Response(
             {
-                "detail": "Application received. Your profile has been updated.",
+                "detail": (
+                    "Application received. "
+                    "Your profile has been updated."
+                ),
                 "created": created,
+                "profile_id": str(profile.id),
             },
             status=status.HTTP_200_OK,
         )
+
 
 class TeamMemberListView(generics.ListAPIView):
     """

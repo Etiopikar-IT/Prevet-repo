@@ -31,6 +31,7 @@ urlpatterns = [
     path("api/accounts/", include("accounts.urls")),
     path("api/", include("jobs.urls")),
     path("api/news/", include("news.urls")),
+    path("api/taxonomy/", include("taxonomy.urls")),
 ]
 
 if settings.DEBUG:

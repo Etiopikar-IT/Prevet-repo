@@ -3,7 +3,7 @@ import logging
 from django.shortcuts import get_object_or_404
 
 from rest_framework import status as http_status
-from rest_framework import viewsets
+from rest_framework import viewsets, permissions
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.filters import OrderingFilter, SearchFilter
 from rest_framework.permissions import AllowAny, IsAuthenticated
@@ -14,8 +14,13 @@ from accounts.models import CompanyProfile, JobSeekerProfile
 from .filters import JobFilter
 from .models import Job, JobApplication
 from .permissions import IsCompany
-from .serializers import JobApplicationSerializer, JobSerializer
+from .serializers import JobApplicationSerializer, JobSerializer, ShortlistedApplicantSerializer
 from .services.cover_letter import extract_cv_text
+
+from rest_framework.exceptions import PermissionDenied
+
+
+
 
 logger = logging.getLogger(__name__)
 
@@ -325,4 +330,34 @@ class JobApplicationViewSet(
         return Response(
             self.get_serializer(application).data,
             status=http_status.HTTP_201_CREATED,
+        )
+
+
+
+class ShortlistedApplicantsViewSet(viewsets.ReadOnlyModelViewSet):
+    """
+    GET /api/companies/<company_id>/shortlisted-applicants/
+    Returns anonymized shortlisted applicants for the requesting company's jobs.
+    """
+    serializer_class = ShortlistedApplicantSerializer
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get_queryset(self):
+        user = self.request.user
+
+        if user.user_type != "COMPANY":
+            raise PermissionDenied("Only companies can access this endpoint.")
+
+        company = getattr(user, "company_profile", None)
+        if company is None:
+            raise PermissionDenied("Company profile not found.")
+
+        return (
+            JobApplication.objects
+            .filter(
+                job__company=company,
+                status=JobApplication.Status.SHORTLISTED,
+            )
+            .select_related("job", "job_seeker")
+            .order_by("-created_at")
         )

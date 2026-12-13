@@ -43,11 +43,15 @@ ALLOWED_HOSTS = [
 
 CORS_ALLOWED_ORIGINS = [
     "https://pre-vet-job-board.onrender.com",
+    "http://127.0.0.1:8000",
+    "http://localhost:5173"
 ]
 
 CSRF_TRUSTED_ORIGINS = [
     "https://*.onrender.com",
     "https://*.trycloudflare.com",
+    "http://127.0.0.1:8000",
+    "http://localhost:5173"
 ]
 
 # Application definition
@@ -78,6 +82,7 @@ INSTALLED_APPS = [
     "accounts",
     "jobs",
     "news",
+    "taxonomy",
 ]
 
 MIDDLEWARE = [
