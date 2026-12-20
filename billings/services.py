@@ -1,18 +1,14 @@
-# billings/services.py
+# billings/services.py — rewrite the pool + release functions
+
 from django.db import transaction
 
 from accounts.models import JobSeekerProfile
-from jobs.models import Job
 from .models import ApplicantRequest
 
 
 EXPERIENCE_ORDER = {
-    "INTERN": 0,
-    "JUNIOR": 1,
-    "MID": 2,
-    "SENIOR": 3,
-    "LEAD": 4,
-    "PRINCIPAL": 5,
+    "INTERN": 0, "JUNIOR": 1, "MID": 2,
+    "SENIOR": 3, "LEAD": 4, "PRINCIPAL": 5,
 }
 
 
@@ -30,7 +26,6 @@ def _parse_skills(raw: str) -> list[str]:
 
 
 def _matches(profile: JobSeekerProfile, req: ApplicantRequest) -> bool:
-    """Hard filter — all non-empty requirement fields must match."""
     if req.required_category and profile.category != req.required_category:
         return False
     if req.required_sector and profile.sector != req.required_sector:
@@ -47,18 +42,15 @@ def _matches(profile: JobSeekerProfile, req: ApplicantRequest) -> bool:
         allowed = set(_experience_at_least(req.min_experience_level))
         if profile.experience_level not in allowed:
             return False
-
     required_skills = _parse_skills(req.required_skills)
     if required_skills:
         candidate_skills = _parse_skills(profile.skills)
         if not all(skill in candidate_skills for skill in required_skills):
             return False
-
     return True
 
 
 def _score(profile: JobSeekerProfile, req: ApplicantRequest) -> int:
-    """Soft score — free-text keyword matches. Only used for ordering."""
     if not req.requirements:
         return 0
     tokens = [
@@ -81,9 +73,7 @@ def _score(profile: JobSeekerProfile, req: ApplicantRequest) -> int:
 
 def _base_pool():
     """
-    The pool of candidates eligible to be sold:
-    - JobSeekerProfile with approval_status=APPROVED
-    - Excludes anyone already attached to an APPROVED request
+    Approved candidates not yet sold. Job-agnostic.
     """
     already_released = (
         JobSeekerProfile.objects
@@ -99,8 +89,8 @@ def _base_pool():
 
 def available_shortlisted_count(job=None, req=None) -> int:
     """
-    Count APPROVED candidates not yet sold that match `req`'s filters.
-    `job` kept in signature for API compatibility — not used anymore.
+    Count of approved candidates that match `req`'s filters.
+    `job` is accepted for backwards-compat and ignored.
     """
     pool = _base_pool()
     if req is None:
@@ -109,19 +99,11 @@ def available_shortlisted_count(job=None, req=None) -> int:
 
 
 def release_applicants(req: ApplicantRequest):
-    """
-    Pick up to `req.applicant_count` approved candidates that match
-    `req`'s requirements, best-matching first. Excludes candidates
-    already released to other approved requests. Returns the list
-    of JobSeekerProfile objects attached.
-    """
     pool = list(_base_pool())
     matching = [p for p in pool if _matches(p, req)]
     matching.sort(key=lambda p: (-_score(p, req), p.created_at))
 
     picked = matching[: req.applicant_count]
-
     with transaction.atomic():
         req.released_applicants.set(picked)
-
     return picked

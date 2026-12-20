@@ -86,10 +86,13 @@ class ApplicantRequest(models.Model):
         on_delete=models.CASCADE,
         related_name="applicant_requests",
     )
+    # billings/models.py — ApplicantRequest
     job = models.ForeignKey(
         "jobs.Job",
         on_delete=models.CASCADE,
         related_name="applicant_requests",
+        null=True,
+        blank=True,   # ← allow job-less requests
     )
     package = models.ForeignKey(
         ApplicantPackage,

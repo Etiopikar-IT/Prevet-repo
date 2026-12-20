@@ -1,11 +1,10 @@
-# billing/serializers.py
+# billings/serializers.py
 from rest_framework import serializers
 
 from .models import ApplicantPackage, PaymentMethod, ApplicantRequest
 from accounts.models import JobSeekerProfile
 
 from jobs.serializers import ShortlistedApplicantSerializer
-
 
 
 class ApplicantPackageSerializer(serializers.ModelSerializer):
@@ -39,11 +38,12 @@ class ApplicantRequestSerializer(serializers.ModelSerializer):
         source="get_status_display", read_only=True
     )
     applicants = serializers.SerializerMethodField()
+    job_title = serializers.SerializerMethodField()
 
     class Meta:
         model = ApplicantRequest
         fields = [
-            "id", "reference", "job",
+            "id", "reference", "job", "job_title",
             "package", "price_paid", "currency", "applicant_count",
             "payment_method", "receipt",
             "status", "status_display", "rejection_reason",
@@ -58,6 +58,9 @@ class ApplicantRequestSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = fields
 
+    def get_job_title(self, obj):
+        return obj.job.title if obj.job else None
+
     def get_applicants(self, obj):
         if obj.status != ApplicantRequest.Status.APPROVED:
             return []
@@ -65,23 +68,17 @@ class ApplicantRequestSerializer(serializers.ModelSerializer):
             obj.released_applicants.all(), many=True
         ).data
 
+
 class ApplicantRequestCreateSerializer(serializers.Serializer):
-    """POST body for creating a request."""
-    job = serializers.UUIDField()
+    """
+    Job is optional — the company may request candidates without posting a job.
+    Only ONE definition of this class should exist in this file.
+    """
+
+    job = serializers.UUIDField(required=False, allow_null=True)
     package = serializers.UUIDField()
     payment_method = serializers.UUIDField()
 
-
-class ReceiptUploadSerializer(serializers.Serializer):
-    receipt = serializers.FileField()
-
-
-class ApplicantRequestCreateSerializer(serializers.Serializer):
-    job = serializers.UUIDField()
-    package = serializers.UUIDField()
-    payment_method = serializers.UUIDField()
-
-    # Requirement snapshot — all optional
     requirements = serializers.CharField(
         required=False, allow_blank=True, default=""
     )
@@ -118,3 +115,7 @@ class ApplicantRequestCreateSerializer(serializers.Serializer):
     required_skills = serializers.CharField(
         required=False, allow_blank=True, default=""
     )
+
+
+class ReceiptUploadSerializer(serializers.Serializer):
+    receipt = serializers.FileField()

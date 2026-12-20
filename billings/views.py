@@ -51,15 +51,22 @@ class CompanyApplicantRequestViewSet(viewsets.ModelViewSet):
             .prefetch_related("released_applicants")     # ✅ new name
         )
 
+    # billings/views.py — inside CompanyApplicantRequestViewSet.create
+
     def create(self, request):
         s = ApplicantRequestCreateSerializer(data=request.data)
         s.is_valid(raise_exception=True)
 
         company = request.user.company_profile
-        try:
-            job = company.jobs.get(id=s.validated_data["job"])
-        except Exception:
-            raise ValidationError("Job not found for this company.")
+
+        # ----- Job is optional -----
+        job_id = s.validated_data.get("job")
+        job = None
+        if job_id:
+            try:
+                job = company.jobs.get(id=job_id)
+            except Exception:
+                raise ValidationError("Job not found for this company.")
 
         try:
             package = ApplicantPackage.objects.get(
@@ -75,32 +82,20 @@ class CompanyApplicantRequestViewSet(viewsets.ModelViewSet):
         except PaymentMethod.DoesNotExist:
             raise ValidationError("Payment method not found.")
 
-        # ---- Requirement snapshot from the incoming payload ----
         req_fields = {
             "requirements": s.validated_data.get("requirements", ""),
             "required_category": s.validated_data.get("required_category", ""),
             "required_sector": s.validated_data.get("required_sector", ""),
             "required_role": s.validated_data.get("required_role", ""),
-            "min_experience_level": s.validated_data.get(
-                "min_experience_level", ""
-            ),
-            "required_work_mode": s.validated_data.get(
-                "required_work_mode", ""
-            ),
-            "required_career_status": s.validated_data.get(
-                "required_career_status", ""
-            ),
+            "min_experience_level": s.validated_data.get("min_experience_level", ""),
+            "required_work_mode": s.validated_data.get("required_work_mode", ""),
+            "required_career_status": s.validated_data.get("required_career_status", ""),
             "required_location": s.validated_data.get("required_location", ""),
             "required_skills": s.validated_data.get("required_skills", ""),
         }
 
-        # Build a throwaway instance so `available_shortlisted_count`
-        # can run the same `_matches()` filter that `release_applicants`
-        # will use at approval time. This is what makes the quota
-        # honest — it reflects the actual filtered pool, not the raw pool.
         draft = ApplicantRequest(job=job, **req_fields)
-
-        available = available_shortlisted_count(job, draft)
+        available = available_shortlisted_count(req=draft)
         if available < package.applicant_count:
             raise ValidationError(
                 f"Only {available} qualified applicants match your requirements. "
@@ -122,6 +117,7 @@ class CompanyApplicantRequestViewSet(viewsets.ModelViewSet):
             ApplicantRequestSerializer(req).data,
             status=status.HTTP_201_CREATED,
         )
+
 
     @action(detail=True, methods=["post"], url_path="upload-receipt")
     def upload_receipt(self, request, pk=None):
