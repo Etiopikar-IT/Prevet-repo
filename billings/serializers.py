@@ -4,7 +4,7 @@ from rest_framework import serializers
 from .models import ApplicantPackage, PaymentMethod, ApplicantRequest
 from accounts.models import JobSeekerProfile
 
-from jobs.serializers import ShortlistedApplicantSerializer
+from jobs.serializers import FullApplicantSerializer   # ← changed from ShortlistedApplicantSerializer
 
 
 class ApplicantPackageSerializer(serializers.ModelSerializer):
@@ -64,7 +64,7 @@ class ApplicantRequestSerializer(serializers.ModelSerializer):
     def get_applicants(self, obj):
         if obj.status != ApplicantRequest.Status.APPROVED:
             return []
-        return ShortlistedApplicantSerializer(
+        return FullApplicantSerializer(                    # ← changed
             obj.released_applicants.all(), many=True
         ).data
 
@@ -72,7 +72,6 @@ class ApplicantRequestSerializer(serializers.ModelSerializer):
 class ApplicantRequestCreateSerializer(serializers.Serializer):
     """
     Job is optional — the company may request candidates without posting a job.
-    Only ONE definition of this class should exist in this file.
     """
 
     job = serializers.UUIDField(required=False, allow_null=True)

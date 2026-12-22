@@ -14,7 +14,11 @@ from accounts.models import CompanyProfile, JobSeekerProfile
 from .filters import JobFilter
 from .models import Job, JobApplication
 from .permissions import IsCompany
-from .serializers import JobApplicationSerializer, JobSerializer, ShortlistedApplicantSerializer
+from .serializers import (
+    JobApplicationSerializer,
+    JobSerializer,
+    ShortlistedJobApplicationSerializer,
+)
 from .services.cover_letter import extract_cv_text
 
 from rest_framework.exceptions import PermissionDenied
@@ -336,10 +340,11 @@ class JobApplicationViewSet(
 
 class ShortlistedApplicantsViewSet(viewsets.ReadOnlyModelViewSet):
     """
-    GET /api/companies/<company_id>/shortlisted-applicants/
-    Returns anonymized shortlisted applicants for the requesting company's jobs.
+    GET /api/shortlisted-applicants/
+    Returns anonymized shortlisted JobApplications scoped to the
+    requesting company. One entry per application.
     """
-    serializer_class = ShortlistedApplicantSerializer
+    serializer_class = ShortlistedJobApplicationSerializer
     permission_classes = [permissions.IsAuthenticated]
 
     def get_queryset(self):
@@ -358,6 +363,6 @@ class ShortlistedApplicantsViewSet(viewsets.ReadOnlyModelViewSet):
                 job__company=company,
                 status=JobApplication.Status.SHORTLISTED,
             )
-            .select_related("job", "job_seeker")
+            .select_related("job", "job_seeker", "job__company")
             .order_by("-created_at")
         )

@@ -1,4 +1,3 @@
-
 from rest_framework import serializers
 
 from .models import Job, JobApplication, JobSeekerProfile
@@ -76,7 +75,6 @@ class JobSerializer(serializers.ModelSerializer):
 
 
 class JobApplicationSerializer(serializers.ModelSerializer):
-
     # Write-only input
     email = serializers.EmailField(write_only=True)
 
@@ -92,7 +90,6 @@ class JobApplicationSerializer(serializers.ModelSerializer):
     )
 
     job_seeker_name = serializers.SerializerMethodField()
-
     applicant_name = serializers.SerializerMethodField()
 
     class Meta:
@@ -146,16 +143,92 @@ class JobApplicationSerializer(serializers.ModelSerializer):
         return name or self.get_job_seeker_name(obj)
 
 
-class ShortlistedApplicantSerializer(serializers.ModelSerializer):
+class ShortlistedJobApplicationSerializer(serializers.ModelSerializer):
     """
-    Full candidate profile for companies who have PAID for access.
-    Used only by ApplicantRequestSerializer.get_applicants() on
-    APPROVED requests.
+    ANONYMIZED view of a JobApplication for the 'shortlisted applicants'
+    page. Reads professional fields from the applicant's JobSeekerProfile,
+    but omits all personal info (name, photo, email, phone, location, CV).
     """
 
     candidate_ref = serializers.SerializerMethodField()
 
-    # Declared fields — every one must be listed in Meta.fields below
+    professional_title = serializers.CharField(
+        source="job_seeker.professional_title", read_only=True
+    )
+    category = serializers.CharField(
+        source="job_seeker.category", read_only=True
+    )
+    sector = serializers.CharField(
+        source="job_seeker.sector", read_only=True
+    )
+    role = serializers.CharField(
+        source="job_seeker.role", read_only=True
+    )
+    career_status = serializers.CharField(
+        source="job_seeker.get_career_status_display", read_only=True
+    )
+    experience_level = serializers.CharField(
+        source="job_seeker.get_experience_level_display", read_only=True
+    )
+    work_mode = serializers.CharField(
+        source="job_seeker.get_work_mode_display", read_only=True
+    )
+    skills = serializers.CharField(
+        source="job_seeker.skills", read_only=True
+    )
+    about = serializers.CharField(
+        source="job_seeker.about", read_only=True
+    )
+    education = serializers.CharField(
+        source="job_seeker.education", read_only=True
+    )
+    experience = serializers.CharField(
+        source="job_seeker.experience", read_only=True
+    )
+
+    job_title = serializers.CharField(
+        source="job.title", read_only=True
+    )
+    company_name = serializers.CharField(
+        source="job.company.company_name", read_only=True
+    )
+
+    class Meta:
+        model = JobApplication
+        fields = [
+            "id",
+            "candidate_ref",
+            "job",
+            "job_title",
+            "company_name",
+            "professional_title",
+            "category",
+            "sector",
+            "role",
+            "career_status",
+            "experience_level",
+            "work_mode",
+            "skills",
+            "about",
+            "education",
+            "experience",
+            "created_at",
+        ]
+        read_only_fields = fields
+
+    def get_candidate_ref(self, obj):
+        return f"CAND-{str(obj.job_seeker_id).split('-')[0].upper()}"
+
+
+class FullApplicantSerializer(serializers.ModelSerializer):
+    """
+    FULL profile for companies that have PAID for access.
+    Used by ApplicantRequestSerializer.get_applicants() on APPROVED requests.
+    Includes name, email, phone, photo, location, CV.
+    """
+
+    candidate_ref = serializers.SerializerMethodField()
+
     email = serializers.EmailField(source="user.email", read_only=True)
     career_status = serializers.CharField(
         source="get_career_status_display", read_only=True
