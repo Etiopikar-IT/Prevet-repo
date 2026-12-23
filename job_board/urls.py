@@ -29,6 +29,8 @@ urlpatterns = [
     path("api/auth/", include("djoser.urls.jwt")),
 
     path("api/accounts/", include("accounts.urls")),
+    path("api/aboutus/", include("aboutus.urls")),
+
     path("api/", include("jobs.urls")),
     path("api/news/", include("news.urls")),
     path("api/taxonomy/", include("taxonomy.urls")),

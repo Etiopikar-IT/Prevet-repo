@@ -84,6 +84,7 @@ INSTALLED_APPS = [
     "news",
     "taxonomy",
     "billings",
+    "aboutus",
 ]
 
 MIDDLEWARE = [
