@@ -151,6 +151,31 @@ class PublicTalentPoolView(APIView):
             email, full_name,
         )
 
+        # ---------- NEW: exists check ----------
+        existing_user = (
+            User.objects
+            .filter(email__iexact=email, user_type=User.UserType.JOB_SEEKER)
+            .first()
+        )
+        existing_profile = (
+            JobSeekerProfile.objects.filter(user=existing_user).first()
+            if existing_user
+            else None
+        )
+
+        if existing_profile and not data.get("update"):
+            return Response(
+                {
+                    "detail": (
+                        "A profile already exists for this email. "
+                        "Send again with update=true to overwrite it."
+                    ),
+                    "exists": True,
+                },
+                status=status.HTTP_409_CONFLICT,
+            )
+        # ---------- END NEW ----------
+
         category = data.get("category", "").strip()
         sector = data.get("sector", "").strip()
         role = data.get("role", "").strip()
@@ -158,6 +183,8 @@ class PublicTalentPoolView(APIView):
         experience_level = data.get("experience_level", "").strip()
         work_mode = data.get("work_mode", "").strip()
         location = data.get("location", "").strip()
+        telegram = data.get("telegram", "").strip()
+
 
         about_lines = []
 
@@ -180,6 +207,7 @@ class PublicTalentPoolView(APIView):
             "experience_level": experience_level,
             "work_mode": work_mode,
             "location": location,
+            "telegram": telegram,
         }
 
         structured = {

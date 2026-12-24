@@ -202,6 +202,7 @@ class PublicTalentPoolSerializer(serializers.Serializer):
     category = serializers.CharField(max_length=120, required=False, allow_blank=True)
     sector = serializers.CharField(max_length=120, required=False, allow_blank=True)
     role = serializers.CharField(max_length=200, required=False, allow_blank=True)
+    update = serializers.BooleanField(required=False, default=False)
 
     career_status = serializers.ChoiceField(
         choices=JobSeekerProfile.CareerStatus.choices,
@@ -219,7 +220,11 @@ class PublicTalentPoolSerializer(serializers.Serializer):
         allow_blank=True,
     )
     location = serializers.CharField(max_length=255, required=False, allow_blank=True)
-
+    telegram = serializers.CharField(
+            max_length=100,
+            required=False,
+            allow_blank=True,
+        )
     link = serializers.URLField(required=False, allow_blank=True)
     message = serializers.CharField(required=False, allow_blank=True)
     cv = serializers.FileField(required=False, allow_null=True)
@@ -269,3 +274,26 @@ class FAQSerializer(serializers.ModelSerializer):
             "display_order",
         )
         read_only_fields = fields
+
+class UserSerializer(serializers.ModelSerializer):
+    has_profile = serializers.SerializerMethodField()
+
+    class Meta:
+        model = User
+        fields = [
+            "id",
+            "email",
+            "user_type",
+            "is_staff",
+            "is_superuser",
+            "is_active",
+            "has_profile",
+        ]
+
+    def get_has_profile(self, obj):
+        # Only meaningful for job seekers
+        if obj.user_type != "JOB_SEEKER":
+            return False
+        from accounts.models import JobSeekerProfile
+
+        return JobSeekerProfile.objects.filter(user=obj).exists()

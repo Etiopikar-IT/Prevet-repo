@@ -202,6 +202,11 @@ class JobSeekerProfile(models.Model):
     )
 
     phone = models.CharField(max_length=30, blank=True)
+    telegram = models.CharField(
+        max_length=100,
+        blank=True,
+        help_text="Telegram username or phone (e.g. @username).",
+    )
     location = models.CharField(max_length=255, blank=True)
 
     professional_title = models.CharField(max_length=255, blank=True)
