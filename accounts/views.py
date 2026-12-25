@@ -444,3 +444,28 @@ class PublicStatsView(APIView):
             "candidates": candidates,
             "sectors": sectors,
         })
+
+
+# accounts/views.py
+class TalentPoolCheckView(APIView):
+    """POST { email } → { exists: bool }"""
+    permission_classes = [AllowAny]
+    authentication_classes = []
+
+    def post(self, request):
+        email = (request.data.get("email") or "").strip().lower()
+        if not email:
+            return Response(
+                {"detail": "Email is required."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        exists = (
+            User.objects
+            .filter(email__iexact=email, user_type=User.UserType.JOB_SEEKER)
+            .exists()
+            and JobSeekerProfile.objects.filter(
+                user__email__iexact=email
+            ).exists()
+        )
+        return Response({"exists": exists})

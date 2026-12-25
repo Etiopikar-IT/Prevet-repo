@@ -9,6 +9,7 @@ from .views import (
     PublicTalentPoolView,   # ← new
     FAQViewSet,             # ← new
     PublicStatsView,
+    TalentPoolCheckView,    # ← new
 
 )
 
@@ -42,6 +43,12 @@ urlpatterns = [
         PublicTalentPoolView.as_view(),
         name="public-talent-pool",
     ),
+    path(
+        "public/talent-pool/check/",
+        TalentPoolCheckView.as_view(),
+        name="talent-pool-check",
+    ),
 
     path("", include(router.urls)),
+
 ]

@@ -12,4 +12,5 @@ urlpatterns = [
         PartnerListView.as_view(),
         name="partner-list-public",
     ),
+    
 ]

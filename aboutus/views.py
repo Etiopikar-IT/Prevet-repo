@@ -39,3 +39,4 @@ class PartnerListView(generics.ListAPIView):
 
     def get_queryset(self):
         return Partner.objects.filter(is_active=True).order_by("order", "name")
+
